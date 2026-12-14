@@ -1,0 +1,58 @@
+# Synch API
+
+Cloudflare Workers and self-hosted Node share application logic. Keep platform
+I/O and lifecycle handling in runtime adapters. See the [module guide](src/server/modules/README.md)
+for ownership and dependency rules.
+
+## Validation
+
+Run these checks **sequentially** from the repository root. Unit and Node E2E
+tests rebuild `public/` while Cloudflare tests serve files from it.
+
+```sh
+pnpm -C apps/api test:unit
+pnpm -C apps/api test:integration:cloudflare
+pnpm -C apps/api test:e2e:node
+pnpm -C apps/api typecheck
+```
+
+For UI changes, also run `pnpm -C apps/api test:web`.
+
+## Self-hosted Cloudflare updates
+
+In your deployment repository, select **Actions → Update Synch server → Run workflow**.
+Review the summary for changes to required secrets. Existing environments keep
+their own `secrets.required` lists, so configure any new secrets manually.
+
+### Resolve a conflict
+
+If the update stops with a Wrangler conflict, [open an issue](https://github.com/hjinco/synch/issues/new)
+with the error message. Remove sensitive information and do not attach your configuration files.
+
+If you resolve the conflict yourself, compare the flagged setting in `wrangler.jsonc`
+with the template from the same revision the updater downloaded.
+Keep your deployment identifiers. Replacing the entire file can point your
+Worker at the wrong database or bucket.
+
+- **Accept upstream** by applying the flagged change to `wrangler.jsonc`.
+- **Keep a local override** by updating only the matching field under
+  `upstreamWrangler` in `.github/self-host-sync.json` to the new upstream value.
+  Delete that field there if upstream removed it.
+- **Resolve duplicate names** by renaming the local binding and its references.
+  Variables, required secrets and storage bindings share a namespace.
+- **On the first update**, if no saved template exists, reconcile conflicting
+  schedules, Durable Object bindings and migration tags directly in `wrangler.jsonc`.
+
+### Confirm a storage binding
+
+Verify which D1 database or R2 bucket the Worker should use before proceeding.
+The updater matches resources by binding name.
+
+- **Rename** the binding in both `wrangler.jsonc` and the saved `upstreamWrangler`
+  entry. Preserve all other fields.
+- **Reuse** an existing local resource by adding only its binding name, such as
+  `{"binding":"ARCHIVE"}`, to the saved template's `d1_databases` or `r2_buckets` array.
+- **Replace** an unrelated binding only after confirming it is unused. Remove
+  its entry from both files so the updater can add the new binding.
+
+Commit the resolution and rerun the workflow.
